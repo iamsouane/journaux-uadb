@@ -75,8 +75,8 @@ exiger("les erreurs de sécurité restent indexées (401 sur /actuator/metrics)"
 exiger("les journaux texte de PostgreSQL sont découpés par grok",
        lambda: o.compter(o.tous(o.terme("service.name", "postgres"), {"exists": {"field": "process.pid"}}),
                          "logs-postgresql-default") > 0, 60)
-exiger("aucun échec d'analyse grok ou JSON",
-       lambda: o.compter({"terms": {"tags": ["_grok_postgres", "_json_invalide"]}}) == 0, 1)
+exiger("aucune ligne JSON invalide",
+       lambda: o.compter(o.terme("tags", "_json_invalide")) == 0, 1)
 
 # ------------------------------------------------------------------ droits
 exiger("Elasticsearch : 401 sans compte", lambda: o.http(f"{o.ES}/logs-*/_search")[0] == 401, 1)

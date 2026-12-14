@@ -41,7 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      # Le vrai fichier de filtres, dans un conteneur Logstash jetable, sur 14 événements types
+      # Le vrai fichier de filtres, dans un conteneur Logstash jetable, sur 15 événements types
       - run: python3 scripts/tester_pipeline.py
 
   conteneurs:

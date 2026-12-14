@@ -89,7 +89,7 @@ flowchart LR
 
 ```bash
 ./mvnw verify                                  # tests Java (Java 21)
-python3 scripts/tester_pipeline.py             # filtres Logstash sur 14 événements types (Docker seul)
+python3 scripts/tester_pipeline.py             # filtres Logstash sur 15 événements types (Docker seul)
 python3 scripts/verifier.py                    # bout en bout, pile démarrée
 python3 scripts/mesurer.py latence             # aussi : latence-filebeat-defaut, panne-logstash,
                                                #   panne-elasticsearch, bruit, multiligne, stockage

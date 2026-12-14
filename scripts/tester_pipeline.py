@@ -57,6 +57,8 @@ ENTREES = [
          "postgres"),
     brut("postgres-fatal", "2026-12-14 10:00:03.000 UTC [59] FATAL:  password authentication failed for user "
                            "\"catalogue\"", "postgres"),
+    brut("postgres-initdb", "The files belonging to this database system will be owned by user \"postgres\".",
+         "postgres"),
     brut("texte-spring", "2026-12-14T10:00:04.000Z  WARN 1 --- [commande-service] [nio-8082-exec-1] "
                          "s.u.s.commande.CommandeController       : Réservation refusée", "commande-service"),
     brut("texte-libre", "Picked up JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60", "api-gateway"),
@@ -131,6 +133,9 @@ verifier("PostgreSQL : message sans préfixe", lambda: s["postgres-log"]["messag
 verifier("PostgreSQL : durée de requête en nanosecondes", lambda: s["postgres-lent"]["event"]["duration"] == 512_300_000)
 verifier("PostgreSQL : FATAL devient ERROR", lambda: s["postgres-fatal"]["log"]["level"] == "ERROR"
          and "erreur" in s["postgres-fatal"]["tags"])
+verifier("PostgreSQL : ligne d'initialisation gardée, sans échec d'analyse",
+         lambda: "texte_libre" in s["postgres-initdb"]["tags"] and s["postgres-initdb"]["log"]["level"] == "INFO"
+         and s["postgres-initdb"]["data_stream"]["dataset"] == "postgresql")
 verifier("Spring texte : niveau, logger, message découpés",
          lambda: s["texte-spring"]["log"]["level"] == "WARN" and s["texte-spring"]["message"] == "Réservation refusée"
          and s["texte-spring"]["log"]["logger"] == "s.u.s.commande.CommandeController")

@@ -116,7 +116,7 @@ En 2021, Elastic a quitté la licence Apache 2.0 pour des licences plus restrict
 | Collecte | Beats, Elastic Agent, Logstash | Data Prepper, Fluent Bit, Logstash (avec une extension de sortie) |
 | Nouveautés récentes | LogsDB, failure store, ES\|QL | Évolution indépendante depuis 2021 |
 
-**Notre choix : ELK.** Le sujet nomme Logstash et Kibana, Spring Boot écrit directement le format ECS, et Elasticsearch 9 apporte LogsDB et le failure store, que nous avons mesurés ou utilisés. OpenSearch serait le bon choix pour éviter toute question de licence ou pour obtenir gratuitement des fonctions payantes chez Elastic. Le passage resterait simple : Filebeat et nos filtres Logstash sont inchangés, seule la sortie de Logstash change. **Nous n'avons pas mesuré OpenSearch** : son image ne tenait pas sur le disque de notre machine en plus d'ELK (section 8.6).
+**Notre choix : ELK.** Le sujet nomme Logstash et Kibana, Spring Boot écrit directement le format ECS, et Elasticsearch 9 apporte LogsDB et le failure store, que nous avons mesurés ou utilisés. OpenSearch serait le bon choix pour éviter toute question de licence ou pour obtenir gratuitement des fonctions payantes chez Elastic. Le passage resterait simple : Filebeat et nos filtres Logstash sont inchangés, seule la sortie de Logstash change. **Nous n'avons pas mesuré OpenSearch** : son image ne tenait pas sur le disque de notre machine en plus d'ELK (section 8.7).
 
 ## 3. Architecture
 
@@ -445,11 +445,15 @@ Dès les premiers journaux centralisés, le tableau de bord affichait 94 erreurs
 
 Le test des filtres (section 9.1) envoie une ligne JSON invalide et vérifie qu'elle est marquée `_json_invalide`. Il a échoué. L'option `skip_on_invalid_json`, que nous avions ajoutée par prudence, fait ignorer l'erreur *sans* marquer la ligne. Une ligne cassée serait passée inaperçue. L'option a été retirée.
 
-### 8.6 Disque plein
+### 8.6 Ce que seule une machine neuve montrait
+
+La première exécution de l'intégration continue sur GitHub a échoué deux fois là où tout passait sur notre poste. D'abord, le test des filtres ne trouvait aucune configuration : sous Linux, le dossier temporaire créé par le script n'était lisible que par son propriétaire, et Logstash tourne sous un autre utilisateur dans son conteneur ; Docker Desktop masque ce problème de droits sur macOS. Ensuite, l'essai de bout en bout a trouvé des échecs d'analyse : sur une base neuve, PostgreSQL écrit au démarrage des lignes sans horodatage (« The files belonging to this database system… »), que notre filtre ne reconnaissait pas. Ces lignes sont désormais gardées telles quelles, comme les lignes libres des services Java, et un cas de test les couvre. Démarrer depuis zéro sur une machine vierge reste le seul vrai test du « démarrage en une commande ».
+
+### 8.7 Disque plein
 
 Les images d'Elasticsearch (1,7 Go), Kibana (2,6 Go), Logstash (1,5 Go) et Filebeat (0,6 Go) pèsent 6,4 Go ensemble. Pendant le développement, le disque de notre machine s'est retrouvé presque plein, et il a fallu supprimer d'anciennes images Docker d'un autre projet. C'est aussi pour cette raison que nous n'avons pas pu installer OpenSearch à côté pour le comparer en mesures. Retenir : prévoir au moins 10 Go libres pour ce projet.
 
-### 8.7 Détails
+### 8.8 Détails
 
 - `${FORMAT_JOURNAL:-ecs}` dans le Compose remplaçait aussi une valeur *vide* par `ecs` : impossible de passer en texte pour la mesure 6.4. `${FORMAT_JOURNAL-ecs}` ne remplace que l'absence de valeur.
 - Les essais répétés vidaient le stock des produits. Les commandes échouaient alors en 409, et l'instance du catalogue passait DEGRADE (règle du sujet A). Les scripts remettent désormais du stock avant de commencer.
@@ -461,7 +465,7 @@ Les images d'Elasticsearch (1,7 Go), Kibana (2,6 Go), Logstash (1,5 Go) et Fileb
 | Niveau | Outil | Ce qui est vérifié |
 |---|---|---|
 | Unitaires et intégration Java | JUnit 5, MockMvc (60 tests, dont 9 nouveaux) | Ligne ECS valide par requête ; identifiant repris, créé ou remplacé s'il est dangereux ; transmission au service appelé ; refus 401 journalisés ; avertissement métier avec ses champs |
-| Filtres Logstash | `scripts/tester_pipeline.py` (20 vérifications) | Le vrai fichier de filtres, dans un conteneur Logstash jetable, sur 14 événements types : JSON, PostgreSQL, texte Spring, téléphone, e-mail, mot de passe, UUID, sonde 200 et 503, JSON invalide |
+| Filtres Logstash | `scripts/tester_pipeline.py` (21 vérifications) | Le vrai fichier de filtres, dans un conteneur Logstash jetable, sur 15 événements types : JSON, PostgreSQL (dont une ligne d'initialisation), texte Spring, téléphone, e-mail, mot de passe, UUID, sonde 200 et 503, JSON invalide |
 | Bout en bout | `scripts/verifier.py` (26 vérifications) | Pile complète : corrélation à travers trois services, masquage, bruit, PostgreSQL, droits des trois comptes, objets Kibana, panne → journal → alerte → rétablissement |
 | Mesures | `scripts/mesurer.py` | Section 6 |
 
