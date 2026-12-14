@@ -69,6 +69,11 @@ with tempfile.TemporaryDirectory() as dossier:
     (d / "02-filtres.conf").write_text((RACINE / "infra/logstash/pipeline/02-filtres.conf").read_text(encoding="utf-8"),
                                        encoding="utf-8")
     (d / "03-sortie.conf").write_text("output { stdout { codec => json_lines } }\n")
+    # Sous Linux, le dossier temporaire n'est lisible que par son propriétaire : Logstash, qui tourne
+    # sous un autre utilisateur dans le conteneur, n'y trouverait aucune configuration
+    d.chmod(0o755)
+    for f in d.iterdir():
+        f.chmod(0o644)
     entree = "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in ENTREES)
     r = subprocess.run(["docker", "run", "--rm", "-i", "-v", f"{d}:/test:ro", "-e", "FILTRER_SANTE=true",
                         "-e", "LS_JAVA_OPTS=-Xms256m -Xmx256m", IMAGE,
