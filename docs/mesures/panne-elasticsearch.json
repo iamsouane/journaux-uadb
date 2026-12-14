@@ -1,0 +1,13 @@
+{
+  "essai": "panne-elasticsearch",
+  "date": "2026-12-14T12:32:51+00:00",
+  "service_arrete": "elasticsearch",
+  "duree_arret_s": 60,
+  "debit_req_s": 10,
+  "requetes_reussies": 944,
+  "lignes_retrouvees": 944,
+  "lignes_perdues": 0,
+  "rattrapage_s_apres_fin_du_trafic": 50.2,
+  "redemarrage_service_s": 4.8,
+  "file_logstash_en_fin_d_essai": 1009
+}

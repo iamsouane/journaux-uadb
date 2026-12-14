@@ -1,0 +1,7 @@
+# Un seul pipeline : Filebeat -> analyse -> Elasticsearch.
+# Les documents refusés par Elasticsearch (type de champ incompatible) ne sont pas perdus : le
+# « failure store » des data streams logs-*-* les conserve à part (logs-*::failures).
+- pipeline.id: journaux
+  path.config: /usr/share/logstash/pipeline/*.conf
+  pipeline.workers: 2
+  pipeline.batch.size: 250

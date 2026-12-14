@@ -1,0 +1,125 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  java:
+    name: Tests Java (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Le binôme développe sous macOS et Windows : le build doit passer partout
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - run: ./mvnw -B verify
+        shell: bash
+      - name: Tests en échec (annotations)
+        if: failure()
+        shell: bash
+        run: python3 scripts/annoter_tests.py || python scripts/annoter_tests.py
+      - uses: actions/upload-artifact@v6
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          name: couverture-jacoco
+          path: "**/target/site/jacoco"
+
+  pipeline:
+    name: Filtres Logstash
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      # Le vrai fichier de filtres, dans un conteneur Logstash jetable, sur 14 événements types
+      - run: python3 scripts/tester_pipeline.py
+
+  conteneurs:
+    name: Pile complète, chaîne des journaux et scan
+    needs: [java, pipeline]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: scripts/init-env.sh > /dev/null
+      - run: docker compose config -q
+      - name: Construction des images
+        shell: bash
+        # Maven Central et Docker Hub limitent parfois les runners GitHub : on réessaie, et la fin
+        # du journal remonte en annotation si les trois tentatives échouent
+        run: |
+          for essai in 1 2 3; do
+            docker compose build > build.log 2>&1 && exit 0
+            echo "Tentative $essai échouée"; sleep 30
+          done
+          echo "::error title=docker compose build::$(tail -25 build.log | awk '{gsub(/%/,"%25"); printf "%s%%0A", $0}')"
+          exit 1
+      - run: docker compose up -d --wait --wait-timeout 600
+      - name: Essai de bout en bout (corrélation, masquage, droits, panne -> alerte)
+        run: python3 scripts/verifier.py
+      - name: Journaux en cas d'échec
+        if: failure()
+        run: docker compose ps -a && docker compose logs --tail 80
+      - run: docker compose down -v
+        if: always()
+      # Action épinglée par empreinte : un tag peut être déplacé, pas un commit (v0.36.0)
+      - name: Scan des fichiers (configuration, secrets)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          scan-type: fs
+          scanners: vuln,misconfig,secret
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: 1
+          # Les JAR sont analysés dans les images ci-dessous ; résoudre les POM sollicite Maven
+          # Central au point de faire bloquer l'IP (429)
+          skip-files: "**/pom.xml"
+      - name: Scan de l'image eureka-server
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: journaux-uadb/eureka-server
+          scanners: vuln,secret
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: 1
+      - name: Scan de l'image api-gateway
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: journaux-uadb/api-gateway
+          scanners: vuln,secret
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: 1
+      - name: Scan de l'image catalogue-service
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: journaux-uadb/catalogue-service
+          scanners: vuln,secret
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: 1
+      - name: Scan de l'image commande-service
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: journaux-uadb/commande-service
+          scanners: vuln,secret
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: 1
+      - name: Scan de l'image supervision-service
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: journaux-uadb/supervision-service
+          scanners: vuln,secret
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: 1

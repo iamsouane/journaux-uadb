@@ -1,0 +1,259 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "OpenAPI definition",
+    "version": "v0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "Passerelle"
+    }
+  ],
+  "paths": {
+    "/api/produits/{id}/reservations": {
+      "post": {
+        "tags": [
+          "produit-controller"
+        ],
+        "operationId": "reserver",
+        "parameters": [
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "required": false,
+            "description": "Identifiant de corrélation (8 à 64 lettres, chiffres ou tirets). Absent ou invalide : le service en crée un. Toujours renvoyé dans la réponse et présent dans chaque ligne de journal (correlation.id).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{8,64}$"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quantite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Produit"
+                }
+              }
+            },
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Identifiant de corrélation retenu",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/produits/{id}/reapprovisionnements": {
+      "post": {
+        "tags": [
+          "produit-controller"
+        ],
+        "operationId": "reapprovisionner",
+        "parameters": [
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "required": false,
+            "description": "Identifiant de corrélation (8 à 64 lettres, chiffres ou tirets). Absent ou invalide : le service en crée un. Toujours renvoyé dans la réponse et présent dans chaque ligne de journal (correlation.id).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{8,64}$"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Quantite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Produit"
+                }
+              }
+            },
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Identifiant de corrélation retenu",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/produits": {
+      "get": {
+        "tags": [
+          "produit-controller"
+        ],
+        "operationId": "lister",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Produit"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Identifiant de corrélation retenu",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "required": false,
+            "description": "Identifiant de corrélation (8 à 64 lettres, chiffres ou tirets). Absent ou invalide : le service en crée un. Toujours renvoyé dans la réponse et présent dans chaque ligne de journal (correlation.id).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{8,64}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/produits/{id}": {
+      "get": {
+        "tags": [
+          "produit-controller"
+        ],
+        "operationId": "lire",
+        "parameters": [
+          {
+            "name": "X-Correlation-Id",
+            "in": "header",
+            "required": false,
+            "description": "Identifiant de corrélation (8 à 64 lettres, chiffres ou tirets). Absent ou invalide : le service en crée un. Toujours renvoyé dans la réponse et présent dans chaque ligne de journal (correlation.id).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{8,64}$"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Produit"
+                }
+              }
+            },
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Identifiant de corrélation retenu",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Quantite": {
+        "type": "object",
+        "properties": {
+          "quantite": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 1000,
+            "minimum": 1
+          }
+        }
+      },
+      "Produit": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nom": {
+            "type": "string"
+          },
+          "prix": {
+            "type": "number"
+          },
+          "stock": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      }
+    }
+  }
+}

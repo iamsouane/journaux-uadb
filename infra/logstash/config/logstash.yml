@@ -1,0 +1,8 @@
+api.http.host: 0.0.0.0
+api.http.port: 9600
+# File d'attente sur disque : un événement accepté par Logstash n'est perdu ni par un redémarrage
+# de Logstash, ni par une indisponibilité d'Elasticsearch (tant que la file n'est pas pleine)
+queue.type: persisted
+queue.max_bytes: 512mb
+xpack.monitoring.enabled: false
+log.level: info

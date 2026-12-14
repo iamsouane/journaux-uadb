@@ -1,0 +1,56 @@
+# Filebeat : lit le journal Docker (json-file) des conteneurs étiquetés journaux.collecter=true
+# et l'envoie à Logstash. Il ne transforme presque rien : l'analyse est faite par Logstash.
+
+filebeat.autodiscover:
+  providers:
+    - type: docker
+      # Le fournisseur Docker écoute les démarrages et arrêts de conteneurs : une nouvelle instance
+      # du catalogue est collectée sans redémarrer Filebeat.
+      templates:
+        - condition:
+            equals:
+              docker.container.labels.journaux.collecter: "true"
+          config:
+            - type: filestream
+              id: conteneur-${data.docker.container.id}
+              paths:
+                - /var/lib/docker/containers/${data.docker.container.id}/*-json.log
+              parsers:
+                # Retire l'enveloppe de Docker ({"log":"...","stream":"stdout","time":"..."})
+                - container:
+                    stream: all
+                    format: docker
+              # Arrivé en fin de fichier, Filebeat attend avant de relire : 2 s puis jusqu'à 10 s
+              # par défaut. Ces attentes faisaient l'essentiel du délai de la chaîne (rapport, 6.1).
+              backoff.init: ${FILEBEAT_ATTENTE_MIN:100ms}
+              backoff.max: ${FILEBEAT_ATTENTE_MAX:1s}
+              # Un conteneur supprimé : on finit de lire son fichier avant de l'oublier
+              close.on_state_change.removed: false
+              clean_removed: false
+
+processors:
+  # Les champs utiles du conteneur sont ajoutés par l'autodiscover ; on retire le bruit
+  - drop_fields:
+      fields: ["agent.ephemeral_id", "agent.id", "agent.version", "ecs.version", "input.type", "log.offset"]
+      ignore_missing: true
+
+output.logstash:
+  hosts: ["logstash:5044"]
+  # Filebeat attend l'accusé de réception de Logstash : sans lui, il relit depuis la dernière
+  # position confirmée. C'est ce qui évite la perte quand Logstash est arrêté.
+  bulk_max_size: 1024
+
+# Mémoire tampon interne bornée ; au-delà, Filebeat cesse simplement de lire (contre-pression).
+# Un lot part dès 512 événements ou après flush.timeout : à faible débit, c'est ce délai qui compte.
+queue.mem:
+  events: 4096
+  flush.min_events: 512
+  flush.timeout: ${FILEBEAT_TAMPON:200ms}
+
+logging.level: info
+logging.metrics.enabled: false
+
+# API locale (débit, événements en attente), lue par les scripts de mesure
+http.enabled: true
+http.host: 0.0.0.0
+http.port: 5066

@@ -1,0 +1,27 @@
+{
+  "essai": "multiligne",
+  "date": "2026-12-14T12:45:34+00:00",
+  "ecs": {
+    "documents_pour_une_requete": 3,
+    "documents_niveau_error": 1,
+    "lignes_de_la_trace": 71,
+    "exemples": [
+      "No servers available for service: catalogue-service",
+      "Catalogue indisponible, commande abandonnée",
+      "POST /api/commandes 503 57 ms"
+    ]
+  },
+  "texte": {
+    "documents_pour_une_requete": 149,
+    "documents_niveau_error": 1,
+    "lignes_de_la_trace": null,
+    "exemples": [
+      "No servers available for service: catalogue-service",
+      "Catalogue indisponible, commande abandonnée",
+      "",
+      "java.lang.IllegalStateException: No instances available for catalogue-service",
+      "at org.springframework.cloud.loadbalancer.blocking.client.BlockingLoadBalancerClient.execute(BlockingLoadBalancerClient.",
+      "at org.springframework.cloud.client.loadbalancer.LoadBalancerInterceptor.intercept(LoadBalancerInterceptor.java:55) ~[sp"
+    ]
+  }
+}

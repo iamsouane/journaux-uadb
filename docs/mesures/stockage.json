@@ -1,0 +1,21 @@
+{
+  "essai": "stockage",
+  "date": "2026-12-14T12:46:36+00:00",
+  "licence": "basic",
+  "source_du_data_stream_reel": "STORED",
+  "standard": {
+    "index": "mesure-stockage-standard-20261214124627",
+    "source": "STORED",
+    "documents": 28022,
+    "octets": 5005089,
+    "octets_par_ligne": 179
+  },
+  "logsdb": {
+    "index": "mesure-stockage-logsdb-20261214124627",
+    "source": "STORED",
+    "documents": 28022,
+    "octets": 3075679,
+    "octets_par_ligne": 110
+  },
+  "ecart_logsdb_pct": -38.5
+}

@@ -1,0 +1,283 @@
+name: journaux-uadb
+
+# Journal Docker de chaque conteneur : c'est ce fichier que Filebeat lit. Sa rotation borne
+# l'espace disque, mais fixe aussi la durée pendant laquelle une panne de Logstash reste sans perte
+# (voir le rapport, section 6).
+x-journal: &journal
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+x-java: &java
+  restart: unless-stopped
+  networks: [services]
+  mem_limit: 384m
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: *journal
+  labels:
+    # Filebeat ne collecte que les conteneurs qui portent cette étiquette
+    journaux.collecter: "true"
+
+x-env-client: &env-client
+  EUREKA_PASSWORD: ${EUREKA_PASSWORD:?lancer scripts/init-env.sh}
+  EUREKA_URL: http://eureka:${EUREKA_PASSWORD}@eureka-server:8761/eureka/
+  SUPERVISION_PASSWORD: ${SUPERVISION_PASSWORD:?}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
+  # Journal JSON au format ECS (Elastic Common Schema) ; FORMAT_JOURNAL= (vide) : texte, pour comparer
+  LOGGING_STRUCTURED_FORMAT_CONSOLE: ${FORMAT_JOURNAL-ecs}
+  APP_ENVIRONNEMENT: docker
+  # Injection de panne : démonstration uniquement
+  PANNE_ACTIVE: ${PANNE_ACTIVE:-true}
+
+x-elastic: &elastic
+  restart: unless-stopped
+  networks: [journaux]
+  logging: *journal
+
+services:
+  # ---------------------------------------------------------------- application (sujet A)
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    networks: [donnees]
+    mem_limit: 256m
+    logging: *journal
+    labels:
+      journaux.collecter: "true"
+    # Journal texte classique, analysé par grok dans Logstash ; les requêtes de plus de 200 ms
+    # sont journalisées
+    command: ["postgres", "-c", "log_min_duration_statement=200", "-c", "log_connections=on"]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      CATALOGUE_DB_PASSWORD: ${CATALOGUE_DB_PASSWORD:?}
+      COMMANDE_DB_PASSWORD: ${COMMANDE_DB_PASSWORD:?}
+    volumes:
+      - donnees-postgres:/var/lib/postgresql/data
+      - ./infra/postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U postgres -d commande"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  eureka-server:
+    <<: *java
+    build: { context: ., args: { MODULE: eureka-server } }
+    image: journaux-uadb/eureka-server
+    ports: ["127.0.0.1:8761:8761"]
+    environment:
+      PORT_SANTE: 8761
+      CHEMIN_SANTE: /actuator/health
+      EUREKA_PASSWORD: ${EUREKA_PASSWORD:?}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: ${FORMAT_JOURNAL-ecs}
+      APP_ENVIRONNEMENT: docker
+      EUREKA_AUTO_PRESERVATION: "false"
+      EUREKA_EVICTION_MS: 5000
+      EUREKA_CACHE_MS: 3000
+
+  catalogue-service:
+    <<: *java
+    build: { context: ., args: { MODULE: catalogue-service } }
+    image: journaux-uadb/catalogue-service
+    networks: [services, donnees]
+    # Deux instances : leurs journaux doivent se distinguer dans Kibana (service.node.name)
+    deploy: { replicas: 2 }
+    environment:
+      <<: *env-client
+      PORT_SANTE: 8081
+      DB_URL: jdbc:postgresql://postgres:5432/catalogue
+      DB_USER: catalogue
+      DB_PASSWORD: ${CATALOGUE_DB_PASSWORD:?}
+    depends_on:
+      eureka-server: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+
+  commande-service:
+    <<: *java
+    build: { context: ., args: { MODULE: commande-service } }
+    image: journaux-uadb/commande-service
+    networks: [services, donnees]
+    environment:
+      <<: *env-client
+      PORT_SANTE: 8082
+      DB_URL: jdbc:postgresql://postgres:5432/commande
+      DB_USER: commande
+      DB_PASSWORD: ${COMMANDE_DB_PASSWORD:?}
+    depends_on:
+      eureka-server: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+
+  api-gateway:
+    <<: *java
+    build: { context: ., args: { MODULE: api-gateway } }
+    image: journaux-uadb/api-gateway
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      <<: *env-client
+      PORT_SANTE: 8080
+    depends_on:
+      eureka-server: { condition: service_healthy }
+
+  supervision-service:
+    <<: *java
+    build: { context: ., args: { MODULE: supervision-service } }
+    image: journaux-uadb/supervision-service
+    ports: ["127.0.0.1:8090:8090"]
+    environment:
+      <<: *env-client
+      PORT_SANTE: 8090
+      EUREKA_SANTE_URL: http://eureka-server:8761/actuator/health
+      SUPERVISION_INTERVALLE: 5s
+    depends_on:
+      eureka-server: { condition: service_healthy }
+
+  # ---------------------------------------------------------------- chaîne des journaux (sujet B)
+  elasticsearch:
+    <<: *elastic
+    image: docker.elastic.co/elasticsearch/elasticsearch:${VERSION_ELASTIC:-9.5.7}
+    ports: ["127.0.0.1:9200:9200"]
+    mem_limit: 1200m
+    environment:
+      discovery.type: single-node
+      cluster.name: journaux-uadb
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?}
+      # Authentification obligatoire ; TLS désactivé car tout reste sur le réseau Docker local
+      # (voir docs/securite.md pour la mise en production)
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      xpack.security.transport.ssl.enabled: "false"
+      xpack.ml.enabled: "false"
+      # Seuils de disque en valeur absolue : en pourcentage, un disque de 100 Go presque plein
+      # bloquerait l'écriture alors qu'il reste 10 Go
+      cluster.routing.allocation.disk.watermark.low: 2gb
+      cluster.routing.allocation.disk.watermark.high: 1gb
+      cluster.routing.allocation.disk.watermark.flood_stage: 500mb
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    volumes:
+      - donnees-elasticsearch:/usr/share/elasticsearch/data
+    healthcheck:
+      test: [CMD-SHELL, "curl -s -u elastic:$$ELASTIC_PASSWORD 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=2s' | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  # Tâche unique : comptes, rôles, durée de conservation, modèle d'index. Rejouable sans risque.
+  elastic-init:
+    image: docker.elastic.co/elasticsearch/elasticsearch:${VERSION_ELASTIC:-9.5.7}
+    networks: [journaux]
+    restart: "no"
+    entrypoint: ["bash", "/init/elasticsearch.sh"]
+    environment:
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?}
+      KIBANA_SYSTEM_PASSWORD: ${KIBANA_SYSTEM_PASSWORD:?}
+      LOGSTASH_PASSWORD: ${LOGSTASH_PASSWORD:?}
+      ANALYSTE_PASSWORD: ${ANALYSTE_PASSWORD:?}
+      CONSERVATION: ${CONSERVATION_JOURNAUX:-7d}
+    volumes:
+      - ./infra/init:/init:ro
+    depends_on:
+      elasticsearch: { condition: service_healthy }
+
+  logstash:
+    <<: *elastic
+    image: docker.elastic.co/logstash/logstash:${VERSION_ELASTIC:-9.5.7}
+    # API de suivi (débit, files d'attente), utilisée par scripts/mesurer_journaux.py
+    ports: ["127.0.0.1:9600:9600"]
+    mem_limit: 768m
+    environment:
+      LS_JAVA_OPTS: -Xms256m -Xmx256m
+      ELASTIC_HOSTS: http://elasticsearch:9200
+      LOGSTASH_PASSWORD: ${LOGSTASH_PASSWORD:?}
+      # false : garder les sondes /actuator/health réussies (pour mesurer leur poids)
+      FILTRER_SANTE: ${FILTRER_SANTE:-true}
+    volumes:
+      - ./infra/logstash/config/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+      - ./infra/logstash/config/pipelines.yml:/usr/share/logstash/config/pipelines.yml:ro
+      - ./infra/logstash/pipeline:/usr/share/logstash/pipeline:ro
+      # File d'attente persistante : les événements reçus survivent à un arrêt d'Elasticsearch
+      - donnees-logstash:/usr/share/logstash/data
+    healthcheck:
+      test: [CMD-SHELL, "curl -s http://localhost:9600/_node/pipelines | grep -q journaux"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+    depends_on:
+      elastic-init: { condition: service_completed_successfully }
+
+  filebeat:
+    <<: *elastic
+    image: docker.elastic.co/beats/filebeat:${VERSION_ELASTIC:-9.5.7}
+    # root : nécessaire pour lire les journaux des conteneurs (voir docs/securite.md)
+    user: root
+    mem_limit: 192m
+    command: ["filebeat", "-e", "--strict.perms=false"]
+    environment:
+      # Attente en fin de fichier (valeurs de Filebeat : 2s et 10s ; voir scripts/mesurer.py)
+      FILEBEAT_ATTENTE_MIN: ${FILEBEAT_ATTENTE_MIN:-100ms}
+      FILEBEAT_ATTENTE_MAX: ${FILEBEAT_ATTENTE_MAX:-1s}
+      FILEBEAT_TAMPON: ${FILEBEAT_TAMPON:-200ms}
+    volumes:
+      - ./infra/filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Registre des positions de lecture : un redémarrage reprend là où il s'était arrêté
+      - donnees-filebeat:/usr/share/filebeat/data
+    depends_on:
+      logstash: { condition: service_healthy }
+
+  kibana:
+    <<: *elastic
+    image: docker.elastic.co/kibana/kibana:${VERSION_ELASTIC:-9.5.7}
+    ports: ["127.0.0.1:5601:5601"]
+    mem_limit: 1g
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: ${KIBANA_SYSTEM_PASSWORD:?}
+      # Clé de chiffrement des objets sensibles (connecteurs, règles d'alerte)
+      XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: ${KIBANA_CLE:?}
+      XPACK_REPORTING_ENABLED: "false"
+      TELEMETRY_OPTIN: "false"
+      TELEMETRY_ALLOWCHANGINGOPTINSTATUS: "false"
+      I18N_LOCALE: fr-FR
+      NODE_OPTIONS: --max-old-space-size=700
+    healthcheck:
+      test: [CMD-SHELL, "curl -s http://localhost:5601/api/status | grep -q '\"level\":\"available\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+    depends_on:
+      elastic-init: { condition: service_completed_successfully }
+
+  # Tâche unique : vue de données, recherches, tableau de bord, alerte. Rejouable.
+  kibana-init:
+    image: docker.elastic.co/elasticsearch/elasticsearch:${VERSION_ELASTIC:-9.5.7}
+    networks: [journaux]
+    restart: "no"
+    entrypoint: ["bash", "/init/kibana.sh"]
+    environment:
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?}
+    volumes:
+      - ./infra/init:/init:ro
+      - ./infra/kibana:/kibana:ro
+    depends_on:
+      kibana: { condition: service_healthy }
+
+networks:
+  services:
+  donnees:
+    # Aucune sortie vers l'extérieur pour la base
+    internal: true
+  # Réseau de la chaîne des journaux : les services métier n'y ont pas accès. Ils n'envoient rien
+  # eux-mêmes : ils écrivent sur leur sortie standard, Filebeat lit le fichier de Docker.
+  journaux:
+
+volumes:
+  donnees-postgres:
+  donnees-elasticsearch:
+  donnees-logstash:
+  donnees-filebeat:

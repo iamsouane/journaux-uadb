@@ -1,0 +1,58 @@
+{
+  "essai": "latence-filebeat-defaut",
+  "date": "2026-12-14T12:22:03+00:00",
+  "filebeat": {
+    "FILEBEAT_ATTENTE_MIN": "2s",
+    "FILEBEAT_ATTENTE_MAX": "10s"
+  },
+  "debit_vise_req_s": 20,
+  "duree_s": 120,
+  "requetes_envoyees": 2412,
+  "requetes_reussies": 2412,
+  "lignes_acces_retrouvees": 2412,
+  "evenements_logstash_par_s": 35.8,
+  "latence_ms_toutes_lignes": {
+    "documents": 4921,
+    "moyenne": 2284,
+    "p50": 2091,
+    "p90": 3540,
+    "p95": 4428,
+    "p99": 8036,
+    "p100": 9184
+  },
+  "latence_ms_passerelle": {
+    "documents": 2412,
+    "moyenne": 2236,
+    "p50": 2059,
+    "p90": 3427,
+    "p95": 4228,
+    "p99": 7951,
+    "p100": 9140
+  },
+  "memoire_mio_avant": {
+    "eureka-server-1": 201,
+    "logstash-1": 544,
+    "filebeat-1": 73,
+    "supervision-service-1": 151,
+    "api-gateway-1": 170,
+    "commande-service-1": 263,
+    "catalogue-service-1": 274,
+    "catalogue-service-2": 281,
+    "postgres-1": 31,
+    "kibana-1": 754,
+    "elasticsearch-1": 962
+  },
+  "memoire_mio_pendant": {
+    "eureka-server-1": 197,
+    "logstash-1": 586,
+    "filebeat-1": 87,
+    "supervision-service-1": 190,
+    "api-gateway-1": 166,
+    "commande-service-1": 284,
+    "catalogue-service-1": 278,
+    "catalogue-service-2": 277,
+    "postgres-1": 29,
+    "kibana-1": 754,
+    "elasticsearch-1": 964
+  }
+}

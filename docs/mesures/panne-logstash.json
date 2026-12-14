@@ -1,0 +1,13 @@
+{
+  "essai": "panne-logstash",
+  "date": "2026-12-14T12:30:18+00:00",
+  "service_arrete": "logstash",
+  "duree_arret_s": 60,
+  "debit_req_s": 10,
+  "requetes_reussies": 951,
+  "lignes_retrouvees": 951,
+  "lignes_perdues": 0,
+  "rattrapage_s_apres_fin_du_trafic": 19.8,
+  "redemarrage_service_s": 6.1,
+  "file_logstash_en_fin_d_essai": 316
+}

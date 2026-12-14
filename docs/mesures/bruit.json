@@ -1,0 +1,18 @@
+{
+  "essai": "bruit",
+  "date": "2026-12-14T12:38:00+00:00",
+  "repos": {
+    "lignes": 327,
+    "sondes_sante_reussies": 230,
+    "part_sondes_pct": 70.3,
+    "lignes_par_minute_sans_filtre": 163,
+    "lignes_par_minute_avec_filtre": 48
+  },
+  "charge_5_req_s": {
+    "lignes": 1523,
+    "sondes_sante_reussies": 230,
+    "part_sondes_pct": 15.1,
+    "lignes_par_minute_sans_filtre": 761,
+    "lignes_par_minute_avec_filtre": 646
+  }
+}
